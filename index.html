@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interval Explorer</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: system-ui, sans-serif; background: #f9f9f7; color: #1a1a1a; padding: 1.5rem; max-width: 600px; margin: 0 auto; }
+h1 { font-size: 22px; font-weight: 700; margin-bottom: 0.25rem; }
+.subtitle { font-size: 13px; color: #888; margin-bottom: 1.5rem; }
+
+/* Score bar */
+.score-bar { display: flex; gap: 12px; margin-bottom: 1.5rem; }
+.score-box { flex: 1; background: #fff; border: 1px solid #eee; border-radius: 10px; padding: 12px; text-align: center; }
+.score-box .num { font-size: 28px; font-weight: 700; }
+.score-box .lbl { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.05em; }
+.score-box.correct .num { color: #1D9E75; }
+.score-box.wrong .num { color: #e74c3c; }
+.score-box.total .num { color: #534AB7; }
+
+/* Mode toggle */
+.mode-row { display: flex; gap: 8px; margin-bottom: 1.5rem; align-items: center; }
+.mode-lbl { font-size: 12px; color: #888; text-transform: uppercase; letter-spacing: 0.05em; margin-right: 4px; }
+.mode-btn { font-size: 13px; padding: 6px 14px; border-radius: 20px; border: 1px solid #ddd; background: #fff; cursor: pointer; font-weight: 500; color: #666; transition: all 0.15s; }
+.mode-btn.active { background: #534AB7; color: #fff; border-color: #3C3489; }
+
+/* Play card */
+.play-card { background: #fff; border: 1px solid #eee; border-radius: 12px; padding: 1.5rem; margin-bottom: 1.5rem; text-align: center; }
+.interval-display { font-size: 48px; margin-bottom: 0.5rem; }
+.note-display { font-size: 14px; color: #aaa; margin-bottom: 1.25rem; min-height: 20px; }
+.play-btn { font-size: 15px; padding: 10px 28px; border-radius: 8px; border: none; background: #534AB7; color: #fff; cursor: pointer; font-weight: 600; transition: background 0.15s; }
+.play-btn:hover { background: #3C3489; }
+.play-btn:disabled { background: #bbb; cursor: default; }
+
+/* Answer section */
+.answer-row { display: flex; gap: 10px; margin-bottom: 1rem; }
+.answer-select { flex: 1; font-size: 15px; padding: 10px 12px; border-radius: 8px; border: 1px solid #ddd; background: #fff; cursor: pointer; appearance: auto; }
+.submit-btn { font-size: 15px; padding: 10px 20px; border-radius: 8px; border: none; background: #1D9E75; color: #fff; cursor: pointer; font-weight: 600; white-space: nowrap; transition: background 0.15s; }
+.submit-btn:hover { background: #0F6E56; }
+.submit-btn:disabled { background: #bbb; cursor: default; }
+
+/* Feedback */
+.feedback { border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1rem; font-size: 15px; line-height: 1.6; display: none; }
+.feedback.correct { background: #e8faf4; border: 1px solid #1D9E75; color: #0a5940; }
+.feedback.wrong { background: #fde8e8; border: 1px solid #e74c3c; color: #7b1a1a; }
+.feedback .big { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+.feedback .detail { font-size: 13px; opacity: 0.8; }
+
+/* Next button */
+.next-btn { width: 100%; font-size: 15px; padding: 12px; border-radius: 8px; border: none; background: #534AB7; color: #fff; cursor: pointer; font-weight: 600; display: none; transition: background 0.15s; margin-bottom: 1.5rem; }
+.next-btn:hover { background: #3C3489; }
+
+/* Interval reference */
+.ref-title { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+.ref-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ref-item { background: #fff; border: 1px solid #eee; border-radius: 8px; padding: 8px 10px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+.ref-item .ref-name { font-weight: 500; color: #333; }
+.ref-item .ref-semi { color: #888; font-size: 11px; }
+.ref-item.highlight { border-color: #534AB7; background: #f0eeff; }
+.ref-item .ref-example { color: #aaa; font-size: 10px; font-style: italic; }
+</style>
+</head>
+<body>
+
+<h1>🎵 Interval Explorer</h1>
+<p class="subtitle">Listen to the interval and identify it</p>
+
+<!-- Score -->
+<div class="score-bar">
+  <div class="score-box correct"><div class="num" id="scoreCorrect">0</div><div class="lbl">Correct</div></div>
+  <div class="score-box wrong"><div class="num" id="scoreWrong">0</div><div class="lbl">Wrong</div></div>
+  <div class="score-box total"><div class="num" id="scoreTotal">0</div><div class="lbl">Total</div></div>
+  <button onclick="resetScore()" style="font-size:12px;padding:6px 12px;border-radius:8px;border:1px solid #ddd;background:#fff;color:#888;cursor:pointer;align-self:center;white-space:nowrap">↺ Reset</button>
+</div>
+
+<!-- Mode -->
+<div class="mode-row">
+  <span class="mode-lbl">Mode:</span>
+  <button class="mode-btn active" id="btnMelodic" onclick="setMode('melodic')">Melodic</button>
+  <button class="mode-btn" id="btnHarmonic" onclick="setMode('harmonic')">Harmonic</button>
+</div>
+
+<!-- Play card -->
+<div class="play-card">
+  <div class="interval-display">🎶</div>
+  <div class="note-display" id="noteDisplay">Press Play to hear an interval</div>
+  <button class="play-btn" id="playBtn" onclick="playInterval()">▶ Play Interval</button>
+</div>
+
+<!-- Answer -->
+<div class="answer-row">
+  <select class="answer-select" id="answerSelect">
+    <option value="">— Select interval —</option>
+    <option value="0">Minor 2nd (1 semitone)</option>
+    <option value="1">Major 2nd (2 semitones)</option>
+    <option value="2">Minor 3rd (3 semitones)</option>
+    <option value="3">Major 3rd (4 semitones)</option>
+    <option value="4">Perfect 4th (5 semitones)</option>
+    <option value="5">Tritone / Diminished 5th (6 semitones)</option>
+    <option value="6">Perfect 5th (7 semitones)</option>
+    <option value="7">Minor 6th (8 semitones)</option>
+    <option value="8">Major 6th (9 semitones)</option>
+    <option value="9">Minor 7th (10 semitones)</option>
+    <option value="10">Major 7th (11 semitones)</option>
+    <option value="11">Perfect Octave (12 semitones)</option>
+  </select>
+  <button class="submit-btn" id="submitBtn" onclick="checkAnswer()" disabled>Check</button>
+</div>
+
+<!-- Feedback -->
+<div class="feedback" id="feedback">
+  <div class="big" id="feedbackBig"></div>
+  <div class="detail" id="feedbackDetail"></div>
+</div>
+
+<!-- Piano (shown after answer) -->
+<div id="pianoSection" style="display:none;margin-bottom:1.5rem">
+  <div style="font-size:11px;color:#888;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px">Keyboard</div>
+  <div style="overflow-x:auto;background:#fff;border:1px solid #eee;border-radius:8px;padding:10px 0">
+    <svg id="pianoSvg" height="100" style="display:block"></svg>
+  </div>
+</div>
+
+<!-- Next -->
+<!-- Hear the difference (wrong answers only) -->
+<div id="hearDiff" style="display:none;background:#fff8ec;border:1px solid #f0c040;border-radius:10px;padding:1rem 1.25rem;margin-bottom:1rem">
+  <div style="font-size:13px;font-weight:600;color:#7a5a00;margin-bottom:10px">👂 Hear the difference</div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <button onclick="playHearDiff('correct')"
+      style="flex:1;padding:9px 14px;border-radius:8px;border:1px solid #1D9E75;background:#e8faf4;color:#0a5940;font-size:13px;font-weight:600;cursor:pointer;text-align:left">
+      ▶ <span id="hearDiffCorrectName">—</span><br>
+      <span style="font-size:11px;font-weight:400;opacity:0.7">Correct answer</span>
+    </button>
+    <button onclick="playHearDiff('wrong')"
+      style="flex:1;padding:9px 14px;border-radius:8px;border:1px solid #e74c3c;background:#fde8e8;color:#7b1a1a;font-size:13px;font-weight:600;cursor:pointer;text-align:left">
+      ▶ <span id="hearDiffWrongName">—</span><br>
+      <span style="font-size:11px;font-weight:400;opacity:0.7">Your answer</span>
+    </button>
+  </div>
+</div>
+
+<button class="next-btn" id="nextBtn" onclick="nextInterval()">Next Interval →</button>
+
+<!-- Reference -->
+<div class="ref-title">Interval Reference</div>
+<div class="ref-grid" id="refGrid"></div>
+
+<script>
+const INTERVALS = [
+  { name:'Minor 2nd',            semitones:1,  abbr:'m2',  example:'E→F' },
+  { name:'Major 2nd',            semitones:2,  abbr:'M2',  example:'C→D' },
+  { name:'Minor 3rd',            semitones:3,  abbr:'m3',  example:'A→C' },
+  { name:'Major 3rd',            semitones:4,  abbr:'M3',  example:'C→E' },
+  { name:'Perfect 4th',          semitones:5,  abbr:'P4',  example:'C→F' },
+  { name:'Tritone',              semitones:6,  abbr:'TT',  example:'C→F#' },
+  { name:'Perfect 5th',          semitones:7,  abbr:'P5',  example:'C→G' },
+  { name:'Minor 6th',            semitones:8,  abbr:'m6',  example:'E→C' },
+  { name:'Major 6th',            semitones:9,  abbr:'M6',  example:'C→A' },
+  { name:'Minor 7th',            semitones:10, abbr:'m7',  example:'C→Bb' },
+  { name:'Major 7th',            semitones:11, abbr:'M7',  example:'C→B' },
+  { name:'Perfect Octave',       semitones:12, abbr:'P8',  example:'C→C' },
+];
+
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+
+let mode = 'melodic';
+let currentInterval = null;
+let currentRoot = null;
+let hasPlayed = false;
+let answered = false;
+let scores = { correct:0, wrong:0, total:0 };
+
+// ── Audio ─────────────────────────────────────────────────
+let actx = null;
+function getCtx(){ if(!actx) actx = new (window.AudioContext||window.webkitAudioContext)(); return actx; }
+function freqHz(idx, oct){ return 440 * Math.pow(2,(idx-9+(oct-4)*12)/12); }
+
+const ADSR = { atk:0.025, dec:0.16, sus:0.25, rel:1.2 };
+
+function playTone(idx, oct, startTime) {
+  const c = getCtx();
+  const t = c.currentTime + (startTime||0);
+  const f = freqHz(idx, oct);
+
+  const filter = c.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = Math.min(3500+f*1.5, 7000);
+  filter.Q.value = 0.4;
+  filter.connect(c.destination);
+
+  const partials = [
+    [1,  0.50, 3.5],
+    [2,  0.22, 5.0],
+    [3,  0.12, 7.0],
+    [4,  0.07, 9.5],
+    [5,  0.04, 12.0],
+  ];
+
+  partials.forEach(([mult, amp, decay])=>{
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = f * mult;
+    osc.connect(g);
+    g.connect(filter);
+
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(amp, t + ADSR.atk);
+    g.gain.exponentialRampToValueAtTime(Math.max(amp * ADSR.sus, 0.0001), t + ADSR.atk + ADSR.dec);
+    g.gain.exponentialRampToValueAtTime(Math.max(amp * ADSR.sus * 0.8, 0.0001), t + ADSR.atk + ADSR.dec + 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + ADSR.atk + ADSR.dec + 0.3 + ADSR.rel / decay);
+
+    osc.start(t);
+    osc.stop(t+2.5);
+  });
+}
+
+function playIntervalSound(rootIdx, rootOct, semitones, mode) {
+  const topRaw = rootIdx + semitones;
+  const topIdx = topRaw % 12;
+  const topOct = rootOct + Math.floor(topRaw / 12);
+  if (mode === 'melodic') {
+    playTone(rootIdx, rootOct, 0);
+    playTone(topIdx, topOct, 0.7);
+  } else {
+    playTone(rootIdx, rootOct, 0);
+    playTone(topIdx, topOct, 0);
+  }
+}
+
+// ── Piano keyboard ────────────────────────────────────────
+function drawPiano(rootIdx, rootOct, topIdx, topOct) {
+  const svg = document.getElementById('pianoSvg');
+  const ww=34, wh=88, bw=22, bh=55;
+
+  const WHITE_IN_OCT = [0,2,4,5,7,9,11];
+  const BLACK_IN_OCT = [
+    {ci:1}, {ci:3}, {ci:6}, {ci:8}, {ci:10}
+  ];
+  const leftInOct = [0,1,3,4,5];
+  const IS_BLACK = [0,1,0,1,0,0,1,0,1,0,1,0];
+
+  let whites=[], blacks=[];
+  let wIdx=0;
+  for(let oct=3; oct<=4; oct++){
+    WHITE_IN_OCT.forEach(ci=>{ whites.push({ci, oct, wIdx: wIdx++}); });
+  }
+  whites.push({ci:0, oct:5, wIdx: wIdx++});
+  for(let oct=3; oct<=4; oct++){
+    const off=(oct-3)*7;
+    BLACK_IN_OCT.forEach((b,bi)=>{ blacks.push({ci:b.ci, oct, leftWIdx:off+leftInOct[bi]}); });
+  }
+
+  const W = whites.length * ww + 2;
+  svg.setAttribute('width', W);
+  svg.setAttribute('viewBox', `0 0 ${W} 110`);
+
+  // Determine which keys to highlight
+  // root = purple (#534AB7), top = green (#1D9E75)
+  // both same note = show root colour
+  function keyColour(ci, oct, isBlack) {
+    if (ci===rootIdx && oct===rootOct) return '#534AB7';
+    if (ci===topIdx  && oct===topOct)  return '#1D9E75';
+    return isBlack ? '#222' : 'white';
+  }
+  function isHighlighted(ci, oct) {
+    return (ci===rootIdx && oct===rootOct) || (ci===topIdx && oct===topOct);
+  }
+
+  let h = '';
+
+  // White keys
+  whites.forEach((k,i) => {
+    const fill = keyColour(k.ci, k.oct, false);
+    const lit  = isHighlighted(k.ci, k.oct);
+    const x = i*ww+1;
+    h += `<rect x="${x}" y="2" width="${ww-1}" height="${wh}" rx="3" fill="${fill}" stroke="#ccc" stroke-width="0.5"/>`;
+    if(lit){
+      const tf = fill==='#534AB7' ? '#fff' : '#085041';
+      h += `<text x="${x+ww/2}" y="${wh-7}" text-anchor="middle" font-size="10" fill="${tf}" style="pointer-events:none">${NOTE_NAMES[k.ci]}</text>`;
+    }
+  });
+
+  // Black keys
+  blacks.forEach(k => {
+    const fill = keyColour(k.ci, k.oct, true);
+    const lit  = isHighlighted(k.ci, k.oct);
+    const x = k.leftWIdx*ww + 1 + ww - bw/2;
+    h += `<rect x="${x}" y="2" width="${bw}" height="${bh}" rx="2" fill="${fill}" stroke="#111" stroke-width="0.5"/>`;
+    if(lit){
+      h += `<text x="${x+bw/2}" y="${bh-4}" text-anchor="middle" font-size="9" fill="white" style="pointer-events:none">${NOTE_NAMES[k.ci]}</text>`;
+    }
+  });
+
+  svg.innerHTML = h;
+}
+
+
+function setMode(m) {
+  mode = m;
+  document.getElementById('btnMelodic').classList.toggle('active', m==='melodic');
+  document.getElementById('btnHarmonic').classList.toggle('active', m==='harmonic');
+  if (currentInterval !== null) playInterval();
+}
+
+// ── Play ──────────────────────────────────────────────────
+function playInterval() {
+  // Always pick a fresh random interval and root on each button press
+  // (unless we are just replaying after answer)
+  if (!hasPlayed || answered) {
+    currentRoot = { idx: Math.floor(Math.random()*12), oct: 4 };
+    // Avoid repeating the same interval twice in a row
+    let newIdx;
+    do { newIdx = Math.floor(Math.random()*12); } while(newIdx === currentInterval);
+    currentInterval = newIdx;
+  }
+  const iv = INTERVALS[currentInterval];
+  playIntervalSound(currentRoot.idx, currentRoot.oct, iv.semitones, mode);
+  if (!hasPlayed) {
+    hasPlayed = true;
+    answered = false;
+    document.getElementById('submitBtn').disabled = false;
+  }
+  highlightRef(-1);
+}
+
+// ── Answer ────────────────────────────────────────────────
+function checkAnswer() {
+  const sel = document.getElementById('answerSelect');
+  if (sel.value === '') return;
+  const guess = parseInt(sel.value);
+  const iv = INTERVALS[currentInterval];
+  // Reveal notes and show piano
+  const topRaw = currentRoot.idx + iv.semitones;
+  const topIdx = topRaw % 12;
+  const topOct = currentRoot.oct + Math.floor(topRaw/12);
+  document.getElementById('noteDisplay').textContent =
+    NOTE_NAMES[currentRoot.idx] + currentRoot.oct + ' → ' + NOTE_NAMES[topIdx] + topOct;
+  document.getElementById('pianoSection').style.display = 'block';
+  drawPiano(currentRoot.idx, currentRoot.oct, topIdx, topOct);
+
+  answered = true;
+  scores.total++;
+  const fb = document.getElementById('feedback');
+  const fbBig = document.getElementById('feedbackBig');
+  const fbDetail = document.getElementById('feedbackDetail');
+
+  if (guess === currentInterval) {
+    scores.correct++;
+    fb.className = 'feedback correct';
+    fbBig.textContent = '✓ Correct! — ' + iv.name;
+    fbDetail.textContent = iv.semitones + ' semitone' + (iv.semitones>1?'s':'') + '  ·  ' + iv.abbr + '  ·  e.g. ' + iv.example;
+    document.getElementById('hearDiff').style.display = 'none';
+  } else {
+    scores.wrong++;
+    fb.className = 'feedback wrong';
+    fbBig.textContent = '✗ Not quite — it was a ' + iv.name;
+    const guessIv = INTERVALS[guess];
+    fbDetail.textContent = 'You chose: ' + guessIv.name + ' (' + guessIv.semitones + ' semitones)  ·  Correct: ' + iv.semitones + ' semitones';
+    document.getElementById('hearDiff').style.display = 'block';
+    document.getElementById('hearDiffCorrectName').textContent = iv.name;
+    document.getElementById('hearDiffWrongName').textContent = guessIv.name;
+    window._hearDiff = { root: currentRoot, correctSemitones: iv.semitones, wrongSemitones: guessIv.semitones };
+  }
+  fb.style.display = 'block';
+  document.getElementById('nextBtn').style.display = 'block';
+  document.getElementById('submitBtn').disabled = true;
+  highlightRef(currentInterval);
+  updateScore();
+}
+
+function nextInterval() {
+  answered = false;
+  hasPlayed = false;
+  document.getElementById('answerSelect').value = '';
+  document.getElementById('feedback').style.display = 'none';
+  document.getElementById('nextBtn').style.display = 'none';
+  document.getElementById('hearDiff').style.display = 'none';
+  document.getElementById('submitBtn').disabled = true;
+  document.getElementById('pianoSection').style.display = 'none';
+  document.getElementById('noteDisplay').textContent = 'Press Play to hear an interval';
+  highlightRef(-1);
+}
+
+// ── Hear the difference ───────────────────────────────────
+function playHearDiff(which) {
+  if (!window._hearDiff) return;
+  const { root, correctSemitones, wrongSemitones } = window._hearDiff;
+  const semitones = which === 'correct' ? correctSemitones : wrongSemitones;
+  playIntervalSound(root.idx, root.oct, semitones, mode);
+}
+
+
+function resetScore() {
+  scores = { correct:0, wrong:0, total:0 };
+  updateScore();
+}
+
+
+function updateScore() {
+  document.getElementById('scoreCorrect').textContent = scores.correct;
+  document.getElementById('scoreWrong').textContent = scores.wrong;
+  document.getElementById('scoreTotal').textContent = scores.total;
+}
+
+// ── Reference grid ────────────────────────────────────────
+function highlightRef(idx) {
+  document.querySelectorAll('.ref-item').forEach((el,i)=>{
+    el.classList.toggle('highlight', i===idx);
+  });
+}
+
+function buildRef() {
+  const grid = document.getElementById('refGrid');
+  grid.innerHTML = INTERVALS.map((iv,i)=>`
+    <div class="ref-item" id="ref-${i}">
+      <span>
+        <span class="ref-name">${iv.name}</span><br>
+        <span class="ref-example">${iv.example}</span>
+      </span>
+      <span class="ref-semi">${iv.semitones} st</span>
+    </div>`).join('');
+}
+
+document.getElementById('answerSelect').addEventListener('change', function(){
+  document.getElementById('submitBtn').disabled = (this.value === '' || !hasPlayed);
+});
+
+buildRef();
+</script>
+</body>
+</html>
